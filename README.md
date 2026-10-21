@@ -85,7 +85,7 @@ Other devices only need a browser; nothing to install.
 ## Backups
 
 Each backup stores the database and the uploaded files in `backups/backup_<date>/`.
-The last 14 are kept; change the number with `BACKUPS_A_GUARDAR` in `.env`.
+The last 14 are kept; change the number with `BACKUPS_A_GUARDAR` in `.env` (optional, 14 by default).
 Backups work across systems: one made on Windows can be restored on Mac, and vice versa.
 
 | What | Mac / Linux | Windows |
@@ -109,7 +109,7 @@ Backups work across systems: one made on Windows can be restored on Mac, and vic
 |---------------------|-----------|-------|
 | admin@gestor.local  | Admin1234 | admin |
 
-**For testing only.** There is currently no way to change a password (see [DECISIONS.md](DECISIONS.md#english)); this must be solved before production.
+**For testing only.** The password can be changed from the profile: every user can change their own (it asks for the current one and requires at least 8 characters). If you cannot log in, `cambiar-admin.command` (Mac / Linux) resets the admin password from the command line. Change it before production.
 
 ---
 
@@ -131,7 +131,17 @@ Backups work across systems: one made on Windows can be restored on Mac, and vic
 | editor | ✓      | ✓      | ✗      | ✗                      |
 | lector | ✓      | ✗      | ✗      | ✗                      |
 
-There is no screen to manage users or areas yet: an admin does it from `http://<server>/docs` (**Authorize** button, then `POST /usuarios/` or `POST /areas/`).
+**Users are managed from the interface**: in the profile modal of an admin there is a list of users, a form to add one (name, email, password and role) and a button to deactivate one. Deactivating does not erase the account: it stops the user from logging in, and the user disappears from the list.
+
+**Areas have no screen yet**: an admin does it from `http://<server>/docs` (**Authorize** button, then `POST /areas/` or `DELETE /areas/{id}`).
+
+---
+
+## Interface
+
+- **Language**: the button in the top bar switches between Spanish and English. It applies immediately, but it is not remembered: the page comes back in Spanish after a reload.
+- **Profile**: the button with your name and role in the top bar opens your profile: your details and the form to change your password.
+- **User management** (admins only): the same modal lists the users, has the form to add one, and the button to deactivate one. An admin cannot deactivate their own account, nor another admin's.
 
 ---
 
@@ -146,7 +156,11 @@ There is no screen to manage users or areas yet: an admin does it from `http://<
 | GET    | /documentos/{id}/descargar     | Download the file                  |
 | DELETE | /documentos/{id}               | Delete (admin only)                |
 | GET    | /areas/                        | List areas                         |
+| POST   | /areas/                        | Create an area (admin only)        |
+| DELETE | /areas/{id}                    | Delete an area (admin only)        |
+| GET    | /usuarios/                     | List users (admin only)            |
 | POST   | /usuarios/                     | Create a user (admin only)         |
+| DELETE | /usuarios/{id}                 | Deactivate a user (admin only)     |
 | GET    | /usuarios/me                   | Current user's profile             |
 | PUT    | /usuarios/me/contrasena        | Change own password (all users)    |
 | GET    | /health                        | Server status                      |
@@ -204,14 +218,19 @@ DBFILES/
 ├── backup.sh / backup.ps1 / backup.bat              # back up
 ├── restaurar.sh / restaurar.ps1                     # restore a backup
 ├── programar-backup.command / programar-backup.ps1  # daily automatic backup
+├── cambiar-admin.command                            # reset the admin password (Mac-Linux)
 ├── .env.example            # .env template
 ├── .env                    # real values (not in git)
 ├── README.md / DECISIONS.md
+├── RUNNING_TESTS.md        # how to run the test suite
+├── docs/                   # screenshots
+├── .github/                # CI workflows and Dependabot
 ├── api/
 │   ├── Dockerfile
 │   ├── requirements.txt
 │   ├── requirements-test.txt   # pytest, httpx, pytest-cov
 │   ├── pytest.ini
+│   ├── .coveragerc
 │   ├── main.py             # app, upload size limit, serves the frontend
 │   ├── tests/
 │   │   ├── conftest.py         # fixtures, SQLite in-memory DB
@@ -323,7 +342,7 @@ Los demás equipos solo necesitan un navegador; no instalan nada.
 ## Respaldos
 
 Cada respaldo guarda la base de datos y los archivos subidos en `backups/backup_<fecha>/`.
-Se conservan los últimos 14; el número se cambia con `BACKUPS_A_GUARDAR` en el `.env`.
+Se conservan los últimos 14; el número se cambia con `BACKUPS_A_GUARDAR` en el `.env` (opcional, 14 por defecto).
 Los respaldos son compatibles entre sistemas: uno hecho en Windows se puede restaurar en Mac, y al revés.
 
 | Qué | Mac / Linux | Windows |
@@ -347,7 +366,7 @@ Los respaldos son compatibles entre sistemas: uno hecho en Windows se puede rest
 |---------------------|------------|-------|
 | admin@gestor.local  | Admin1234  | admin |
 
-**Solo para pruebas.** Hoy no hay forma de cambiar una contraseña (ver [DECISIONS.md](DECISIONS.md#español)); hay que resolverlo antes de producción.
+**Solo para pruebas.** La contraseña se puede cambiar desde el perfil: todos los usuarios pueden cambiar la suya (pide la actual y exige mínimo 8 caracteres). Si no puedes iniciar sesión, `cambiar-admin.command` (Mac / Linux) restablece la del admin desde la terminal. Hay que cambiarla antes de producción.
 
 ---
 
@@ -369,7 +388,17 @@ Los respaldos son compatibles entre sistemas: uno hecho en Windows se puede rest
 | editor | ✓      | ✓     | ✗        | ✗                          |
 | lector | ✓      | ✗     | ✗        | ✗                          |
 
-Todavía no hay pantalla para gestionar usuarios ni áreas: un admin lo hace desde `http://<servidor>/docs` (botón **Authorize**, luego `POST /usuarios/` o `POST /areas/`).
+**Los usuarios se gestionan desde la interfaz**: en el modal de perfil de un admin hay una lista de usuarios, un formulario para agregar uno (nombre, email, contraseña y rol) y un botón para desactivarlo. Desactivar no borra la cuenta: impide que el usuario inicie sesión, y el usuario desaparece de la lista.
+
+**Las áreas todavía no tienen pantalla**: un admin lo hace desde `http://<servidor>/docs` (botón **Authorize**, luego `POST /areas/` o `DELETE /areas/{id}`).
+
+---
+
+## Interfaz
+
+- **Idioma**: el botón de la barra superior alterna entre español e inglés. Se aplica al instante, pero no se recuerda: al recargar la página vuelve el español.
+- **Perfil**: el botón con tu nombre y tu rol en la barra superior abre tu perfil: tus datos y el formulario para cambiar tu contraseña.
+- **Gestión de usuarios** (solo admins): ese mismo modal lista los usuarios, tiene el formulario para agregar uno y el botón para desactivarlo. Un admin no puede desactivar su propia cuenta ni la de otro admin.
 
 ---
 
@@ -384,7 +413,11 @@ Todavía no hay pantalla para gestionar usuarios ni áreas: un admin lo hace des
 | GET    | /documentos/{id}/descargar     | Descargar el archivo               |
 | DELETE | /documentos/{id}               | Eliminar (solo admin)              |
 | GET    | /areas/                        | Listar áreas                       |
+| POST   | /areas/                        | Crear área (solo admin)            |
+| DELETE | /areas/{id}                    | Eliminar área (solo admin)         |
+| GET    | /usuarios/                     | Listar usuarios (solo admin)       |
 | POST   | /usuarios/                     | Crear usuario (solo admin)         |
+| DELETE | /usuarios/{id}                 | Desactivar usuario (solo admin)    |
 | GET    | /usuarios/me                   | Perfil del usuario actual          |
 | PUT    | /usuarios/me/contrasena        | Cambiar contraseña propia (todos)  |
 | GET    | /health                        | Estado del servidor                |
@@ -442,14 +475,19 @@ DBFILES/
 ├── backup.sh / backup.ps1 / backup.bat              # respaldo
 ├── restaurar.sh / restaurar.ps1                     # restaurar un respaldo
 ├── programar-backup.command / programar-backup.ps1  # respaldo automático diario
+├── cambiar-admin.command                            # restablecer la contraseña del admin (Mac-Linux)
 ├── .env.example            # plantilla del .env
 ├── .env                    # variables reales (no se sube a git)
 ├── README.md / DECISIONS.md
+├── RUNNING_TESTS.md        # cómo correr las pruebas
+├── docs/                   # capturas de pantalla
+├── .github/                # workflows de CI y Dependabot
 ├── api/
 │   ├── Dockerfile
 │   ├── requirements.txt
 │   ├── requirements-test.txt   # pytest, httpx, pytest-cov
 │   ├── pytest.ini
+│   ├── .coveragerc
 │   ├── main.py             # app, límite de tamaño de subida, sirve el frontend
 │   ├── tests/
 │   │   ├── conftest.py         # fixtures, base SQLite en memoria

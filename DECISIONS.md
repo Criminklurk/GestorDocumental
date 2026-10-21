@@ -73,7 +73,7 @@ A **document management and search system** with one central server and several 
 - **JWT valid for 8 hours** (one working day), signed with `SECRET_KEY` from `.env`.
 - **Passwords with bcrypt.** PR #1 replaced `passlib` with `bcrypt` directly, truncating to 72 bytes, which is bcrypt's limit. Inferred reason: `passlib` is no longer maintained and breaks with recent `bcrypt` versions.
 - **Users are deactivated, not deleted** (`activo = false`): who uploaded each document is preserved.
-- **A default admin** (`admin@gestor.local` / `Admin1234`) created by `init.sql`. **Its password must be changed before production** (today there is no way to do it, see §11.3).
+- **A default admin** (`admin@gestor.local` / `Admin1234`) created by `init.sql`. **Its password must be changed before production** (it can be changed from the profile, or with `cambiar-admin.command`; see §11.5).
 - With 15 people, individual accounts tell you who uploaded what, and let you remove access for one person without changing everyone's password.
 
 ## 6. Download, preview, deletion and backups (PR #1, branch `ft-Garcia`)
@@ -147,7 +147,7 @@ Changes:
 - **Development mode removed from the server:** the `./api:/app` mount and `--reload` in the `Dockerfile`. Consequence: after changing API code you must rebuild with `docker compose up -d --build`.
 - **Responsibility of whoever deploys:**
   - Use a `.env` with strong passwords and a long random `SECRET_KEY` (`instalar.command` / `instalar.ps1` generate them).
-  - Change the default admin password (today there is no way to do it, see §11.3).
+  - Change the default admin password (from the profile, or with `cambiar-admin.command`; see §11.5).
   - On a Windows server, allow port 80 in the firewall for the private network only (`instalar.ps1` does it when run as administrator).
 
 ## 10. Who decided what
@@ -161,6 +161,8 @@ Changes:
 | Upload limits (100 MB, 25/min) and login limit (10/min) | William Santiago Ruiz |
 | Defer shared access password, 30-day session and default-admin hardening until production | William Santiago Ruiz |
 | Installer, automatic backups and restore for both Mac and Windows | William Santiago Ruiz |
+| Profile, language toggle, password change, user management from the interface | William Santiago Ruiz |
+| Test suite, CI and security scanning | William Santiago Ruiz |
 
 ## 11. Open items and known limitations
 
@@ -170,8 +172,8 @@ Found while reviewing `main`:
 - **Old formats (`.doc`, `.xls`, `.ppt`)** are accepted, but processed with the libraries for the new formats, which cannot read them. They are stored without text, so they never show up in content searches.
 - **Scanned PDFs** (images, no text layer): there is no OCR, so they cannot be found by content.
 - **Word tables**: their text is not extracted.
-- **There is no screen to manage users or areas.** Today it is done from `http://<server>/docs`. With 15 people it should be in the interface.
-- **There is no way to change a password** (see §11.3).
+- ~~**There is no screen to manage users or areas.** Today it is done from `http://<server>/docs`. With 15 people it should be in the interface.~~ — partly resolved in §11.5: **users** now have a screen (list, create and deactivate, in the profile modal of an admin). **Areas** still have none, and are still managed from `http://<server>/docs`.
+- ~~**There is no way to change a password** (see §11.3).~~ — resolved in §11.5.
 - **Creating a user with an invalid role** gives a 500 error (rejected by the database `CHECK`) instead of a clear message.
 - **An upload blocks everyone else while its text is extracted:** `subir_documento` is `async`, but it reads and processes the file with functions that are not. While a large PDF is processed, the server serves nobody else. Fixed by making it a normal function (`def`); the upload rate limiter is already thread-safe. *Inferred from the code, not measured.*
 - **The token is lost when the page is reloaded** (kept only in memory), so you have to log in again.
@@ -246,7 +248,7 @@ Both values can be changed in `.env` (`MAX_SUBIDA_MB`, `SUBIDAS_POR_MINUTO`) wit
   It can be repeated without losing data.
 - **Verified:** the script's syntax, the `.env` generation, and that Docker Compose reads it correctly. **Not verified:** a full run, because Docker was not running on the development machine.
 - **Windows version:** `instalar.ps1` (see §11.4).
-- **Found along the way:** there is no way to change a user's password (neither on the page nor in the API). The default admin stays at `Admin1234`.
+- **Found along the way:** there is no way to change a user's password (neither on the page nor in the API). The default admin stays at `Admin1234`. *(Fixed later, see §11.5.)*
 
 ## 11.4 Automatic backups, restore and Windows installer
 
@@ -284,6 +286,22 @@ Both values can be changed in `.env` (`MAX_SUBIDA_MB`, `SUBIDAS_POR_MINUTO`) wit
   - nothing was tested against a real PostgreSQL on any system;
   - whether the firewall rule is enough for access over Tailscale.
 
+## 11.5 Profile, language toggle, password change and user management (commit `1ea732c`)
+
+**Author's goal:** with 15 people, some things were too awkward outside the page. Four changes, all in the same commit:
+
+- **User profile modal.** The button in the top bar (name and role) opens a modal with the user's own data and the form to change their password. For a normal user it is the only place to change a password.
+- **Language toggle.** A button in the top bar switches the whole interface between Spanish and English. The translations live in a single `I18N` object inside `frontend/index.html`. The choice is **not persisted**: `lang` is a variable in memory, so the page comes back in Spanish after a reload. `localStorage` was left out on purpose, to keep the page a single file with no state to clean up.
+- **Password change.** `PUT /usuarios/me/contrasena`: the current password is verified and the new one must be at least 8 characters. Any user can change their own; nobody can change someone else's.
+- **User management from the interface.** In the same modal, for admins only: a list of users, a form to add one (name, email, password, role) and a button to deactivate one. `DELETE /usuarios/{id}` does **not** delete the row: it sets `activo = false`, so the account stops working (the login checks `activo`) but the documents that user uploaded keep their author. The list only shows active users.
+- **`cambiar-admin.command` (Mac / Linux).** A script to reset the admin password from the command line, for the case where nobody can log in. It asks for the new password twice and refuses to continue if the container is not running. There is no Windows equivalent: on Windows the same thing is done from the profile modal.
+
+**Hotfixes in the same commit:**
+- **The password hash was being exposed.** `GET /usuarios/` returned the whole row, including `password_hash`. It now returns only `id`, `nombre`, `email` and `rol` (the `_safe` helper).
+- **An admin could deactivate their own account**, leaving the system with no admin. `DELETE /usuarios/{id}` now returns 400 when the target is the caller, and 403 when the target is another admin. The interface hides the button in both cases.
+
+**Not verified:** these changes were not tested against a real PostgreSQL (Docker was not available on the development machine).
+
 ## 12. Commit timeline
 
 | Date | Commit | What |
@@ -296,6 +314,13 @@ Both values can be changed in `.env` (`MAX_SUBIDA_MB`, `SUBIDAS_POR_MINUTO`) wit
 | 2026-10-06 | `1e89bc6` | DECISIONS.md added |
 | 2026-10-06 | `952a723` | Area and date fixed on upload, "Hasta" filter; upload and login limits |
 | 2026-10-06 | `156ad93` | Installer, automatic backups and restore for Mac and Windows |
+| 2026-10-06 | `1ea732c` | User profile modal, language toggle, password change, user management from the interface, `cambiar-admin.command`; hotfix for the exposed password hash and the admin self-deactivation |
+| 2026-10-06 | `b53a27e` | Test suite and CI with coverage |
+| 2026-10-06 | `250d1a1` | Invalid CI YAML and the `--cov-omit` flag fixed; README coverage corrected |
+| 2026-10-06 | `df27981` | `python-jose` → `PyJWT`, and dependency security bumps |
+| 2026-10-06 | `c367781` | Bandit security scan in CI |
+| 2026-10-07 | `270c17e` | `pytest-cov` bumped in `api` |
+| 2026-10-07 | `6cc8c1e` | README: how to stop and restart the service, and the `restart: always` behavior |
 | 2026-10-06 | — | README and DECISIONS made bilingual |
 
 ## 13. Future decisions
@@ -385,7 +410,7 @@ Un **sistema de gestión y búsqueda documental** con un servidor central y vari
 - **JWT con 8 horas de validez** (una jornada laboral), firmado con `SECRET_KEY` del `.env`.
 - **Contraseñas con bcrypt.** En el PR #1 se reemplazó `passlib` por `bcrypt` directo, recortando a 72 bytes que es el límite de bcrypt. Motivo inferido: `passlib` ya no se mantiene y falla con las versiones nuevas de `bcrypt`.
 - **Desactivar en vez de borrar usuarios** (`activo = false`): se conserva quién subió cada documento.
-- **Un admin por defecto** (`admin@gestor.local` / `Admin1234`) creado por `init.sql`. **Hay que cambiar esa contraseña antes de producción** (hoy no hay forma de hacerlo, ver §11.3).
+- **Un admin por defecto** (`admin@gestor.local` / `Admin1234`) creado por `init.sql`. **Hay que cambiar esa contraseña antes de producción** (se puede cambiar desde el perfil, o con `cambiar-admin.command`; ver §11.5).
 - Con 15 personas, tener cuentas individuales sirve para saber quién subió qué y para quitarle el acceso a una sola persona sin cambiarle la clave al resto.
 
 ## 6. Descarga, vista previa, borrado y backups (PR #1, rama `ft-Garcia`)
@@ -459,7 +484,7 @@ Cambios:
 - **Se quitó el modo desarrollo en el servidor:** el montaje `./api:/app` y `--reload` del `Dockerfile`. Consecuencia: después de cambiar código de la API hay que reconstruir con `docker compose up -d --build`.
 - **Responsabilidad de quien despliega:**
   - Usar un `.env` con contraseñas fuertes y un `SECRET_KEY` largo y aleatorio (`instalar.command` / `instalar.ps1` los generan).
-  - Cambiar la contraseña del admin por defecto (hoy no hay forma de hacerlo, ver §11.3).
+  - Cambiar la contraseña del admin por defecto (desde el perfil, o con `cambiar-admin.command`; ver §11.5).
   - Si el servidor es Windows, permitir el puerto 80 en el firewall solo para la red privada (`instalar.ps1` lo hace si se ejecuta como administrador).
 
 ## 10. Quién decidió qué
@@ -473,6 +498,8 @@ Cambios:
 | Límites de subida (100 MB, 25/min) y de login (10/min) | William Santiago Ruiz |
 | Dejar para producción la clave general, la sesión de 30 días y el endurecimiento del admin por defecto | William Santiago Ruiz |
 | Instalador, respaldos automáticos y restauración para Mac y Windows | William Santiago Ruiz |
+| Perfil, cambio de idioma, cambio de contraseña y gestión de usuarios desde la interfaz | William Santiago Ruiz |
+| Suite de pruebas, CI y escaneo de seguridad | William Santiago Ruiz |
 
 ## 11. Pendientes y limitaciones conocidas
 
@@ -482,8 +509,8 @@ Encontradas al revisar `main`:
 - **Formatos viejos (`.doc`, `.xls`, `.ppt`)** se aceptan, pero se procesan con las librerías de los formatos nuevos, que no los leen. Se guardan sin texto, así que no aparecen en búsquedas por contenido.
 - **PDFs escaneados** (imagen, sin capa de texto): no hay OCR, así que no se encuentran por contenido.
 - **Tablas de Word**: su texto no se extrae.
-- **No hay pantalla para gestionar usuarios ni áreas.** Hoy se hace desde `http://<servidor>/docs`. Con 15 personas conviene tenerla en la interfaz.
-- **No hay forma de cambiar una contraseña** (ver §11.3).
+- ~~**No hay pantalla para gestionar usuarios ni áreas.** Hoy se hace desde `http://<servidor>/docs`. Con 15 personas conviene tenerla en la interfaz.~~ — resuelto a medias en §11.5: los **usuarios** ya tienen pantalla (listar, crear y desactivar, en el modal de perfil de un admin). Las **áreas** siguen sin tenerla, y se gestionan desde `http://<servidor>/docs`.
+- ~~**No hay forma de cambiar una contraseña** (ver §11.3).~~ — resuelto en §11.5.
 - **Crear un usuario con un rol inválido** da un error 500 (lo rechaza el `CHECK` de la base) en vez de un mensaje claro.
 - **Subir un archivo bloquea al resto mientras se extrae el texto:** `subir_documento` es `async`, pero lee el archivo y lo procesa con funciones que no lo son. Mientras se procesa un PDF grande, el servidor no atiende a nadie más. Se arregla convirtiéndolo en función normal (`def`); el control de ritmo de subidas ya está protegido para varios hilos. *Deducido del código, no medido.*
 - **El token se pierde al recargar la página** (se guarda solo en memoria), así que hay que volver a iniciar sesión.
@@ -558,7 +585,7 @@ Los dos valores se pueden cambiar en el `.env` (`MAX_SUBIDA_MB`, `SUBIDAS_POR_MI
   Se puede repetir sin perder datos.
 - **Verificado:** la sintaxis del script, la generación del `.env` y que Docker Compose lo lee bien. **Sin verificar:** la ejecución completa, porque Docker no estaba corriendo en el equipo de desarrollo.
 - **Versión para Windows:** `instalar.ps1` (ver §11.4).
-- **Encontrado al hacerlo:** no existe ninguna forma de cambiar la contraseña de un usuario (ni en la página ni en la API). El admin por defecto queda con `Admin1234`.
+- **Encontrado al hacerlo:** no existe ninguna forma de cambiar la contraseña de un usuario (ni en la página ni en la API). El admin por defecto queda con `Admin1234`. *(Corregido después, ver §11.5.)*
 
 ## 11.4 Respaldos automáticos, restauración e instalador para Windows
 
@@ -596,6 +623,22 @@ Los dos valores se pueden cambiar en el `.env` (`MAX_SUBIDA_MB`, `SUBIDAS_POR_MI
   - en ningún sistema se probó contra PostgreSQL real;
   - no se probó que la regla de firewall alcance para el acceso por Tailscale.
 
+## 11.5 Perfil, cambio de idioma, cambio de contraseña y gestión de usuarios (commit `1ea732c`)
+
+**Objetivo del autor:** con 15 personas, algunas cosas quedaban incómodas fuera de la página. Cuatro cambios, todos en el mismo commit:
+
+- **Modal de perfil.** El botón de la barra superior (nombre y rol) abre un modal con los datos del usuario y el formulario para cambiar su contraseña. Para un usuario normal es el único lugar donde cambiar la contraseña.
+- **Cambio de idioma.** Un botón en la barra superior alterna toda la interfaz entre español e inglés. Las traducciones viven en un solo objeto `I18N` dentro de `frontend/index.html`. La elección **no se guarda**: `lang` es una variable en memoria, así que al recargar la página vuelve el español. `localStorage` se dejó fuera a propósito, para que la página siga siendo un solo archivo sin estado que limpiar.
+- **Cambio de contraseña.** `PUT /usuarios/me/contrasena`: se verifica la contraseña actual y la nueva tiene que tener al menos 8 caracteres. Todos los usuarios pueden cambiar la suya; nadie puede cambiar la de otro.
+- **Gestión de usuarios desde la interfaz.** En el mismo modal, solo para admins: una lista de usuarios, un formulario para agregar uno (nombre, email, contraseña, rol) y un botón para desactivarlo. `DELETE /usuarios/{id}` **no** borra la fila: pone `activo = false`, así que la cuenta deja de funcionar (el login revisa `activo`), pero los documentos que subió ese usuario conservan su autor. La lista solo muestra los usuarios activos.
+- **`cambiar-admin.command` (Mac / Linux).** Un script para restablecer la contraseña del admin desde la terminal, para el caso de que nadie pueda iniciar sesión. Pide la nueva contraseña dos veces y se niega a seguir si el contenedor no está corriendo. No hay equivalente para Windows: ahí lo mismo se hace desde el modal de perfil.
+
+**Hotfixes en el mismo commit:**
+- **Se estaba exponiendo el hash de la contraseña.** `GET /usuarios/` devolvía la fila completa, incluido `password_hash`. Ahora devuelve solo `id`, `nombre`, `email` y `rol` (el helper `_safe`).
+- **Un admin podía desactivar su propia cuenta**, dejando el sistema sin admins. `DELETE /usuarios/{id}` ahora devuelve 400 cuando el objetivo es quien llama, y 403 cuando es otro admin. La interfaz oculta el botón en ambos casos.
+
+**Sin verificar:** estos cambios no se probaron contra PostgreSQL real (Docker no estaba disponible en el equipo de desarrollo).
+
 ## 12. Cronología (commits)
 
 | Fecha | Commit | Qué |
@@ -608,6 +651,13 @@ Los dos valores se pueden cambiar en el `.env` (`MAX_SUBIDA_MB`, `SUBIDAS_POR_MI
 | 2026-10-06 | `1e89bc6` | Se agregó DECISIONS.md |
 | 2026-10-06 | `952a723` | Área y fecha al subir, filtro "Hasta"; límites de subida y de login |
 | 2026-10-06 | `156ad93` | Instalador, respaldos automáticos y restauración para Mac y Windows |
+| 2026-10-06 | `1ea732c` | Modal de perfil, cambio de idioma, cambio de contraseña, gestión de usuarios desde la interfaz, `cambiar-admin.command`; hotfix del hash de contraseña expuesto y de la auto-desactivación del admin |
+| 2026-10-06 | `b53a27e` | Suite de pruebas y CI con cobertura |
+| 2026-10-06 | `250d1a1` | YAML inválido del CI y el flag `--cov-omit` corregidos; cobertura del README corregida |
+| 2026-10-06 | `df27981` | `python-jose` → `PyJWT` y actualizaciones de seguridad de dependencias |
+| 2026-10-06 | `c367781` | Escaneo de seguridad con Bandit en el CI |
+| 2026-10-07 | `270c17e` | `pytest-cov` actualizado en `api` |
+| 2026-10-07 | `6cc8c1e` | README: cómo detener y volver a encender el servicio, y el comportamiento `restart: always` |
 | 2026-10-06 | — | README y DECISIONS bilingües |
 
 ## 13. Decisiones a futuro
