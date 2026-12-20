@@ -179,7 +179,7 @@ Found while reviewing `main`:
 - **The token is lost when the page is reloaded** (kept only in memory), so you have to log in again.
 - **The token goes in the download URL**, so it can stay in the browser history. It lasts 8 hours.
 - **CORS is still `allow_origins=["*"]`.** No longer needed, since page and API share the same origin. It can be closed.
-- **Insecure defaults in `api/core/config.py`:** without a `.env`, the app starts with `SECRET_KEY = "dev_secret_key"` and a fixed database password. It would be better for it not to start without `.env`.
+- **~~Insecure defaults in `api/core/config.py`~~ (fixed):** the app now refuses to start if `DATABASE_URL` or `SECRET_KEY` is missing.
 - **No schema migrations:** `alembic` is in `requirements.txt` but unused, and `init.sql` only runs the first time.
 - **The `unaccent` extension is installed but unused:** searching "gestion" without the accent may not find "gestión".
 - ~~No `.env.example`~~ — resolved in §11.3.
@@ -516,7 +516,7 @@ Encontradas al revisar `main`:
 - **El token se pierde al recargar la página** (se guarda solo en memoria), así que hay que volver a iniciar sesión.
 - **El token va en la URL de descarga**, por lo que puede quedar en el historial del navegador. Dura 8 horas.
 - **CORS sigue en `allow_origins=["*"]`.** Ya no hace falta, porque página y API comparten origen. Se puede cerrar.
-- **Valores por defecto inseguros en `api/core/config.py`:** si falta el `.env`, la app arranca con `SECRET_KEY = "dev_secret_key"` y una contraseña de base fija. Sería mejor que no arranque sin `.env`.
+- **~~Valores por defecto inseguros en `api/core/config.py`~~ (resuelto):** ahora la app no arranca si falta `DATABASE_URL` o `SECRET_KEY`.
 - **No hay migraciones de esquema:** `alembic` está en `requirements.txt`, pero no se usa, e `init.sql` solo corre la primera vez.
 - **La extensión `unaccent` se instala pero no se usa:** buscar "gestion" sin tilde puede no encontrar "gestión".
 - ~~No hay `.env.example`~~ — resuelto en §11.3.

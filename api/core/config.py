@@ -5,8 +5,16 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://gestor_user:gestor_pass_2024@db:5432/gestor_documental")
-SECRET_KEY   = os.getenv("SECRET_KEY", "dev_secret_key")
+def _requerida(nombre: str) -> str:
+    """Lee una variable obligatoria; sin ella la app no arranca (evita contraseñas por defecto)."""
+    valor = os.getenv(nombre)
+    if not valor:
+        raise RuntimeError(f"Falta la variable {nombre}. Créala en el .env (ver .env.example).")
+    return valor
+
+
+DATABASE_URL = _requerida("DATABASE_URL")
+SECRET_KEY   = _requerida("SECRET_KEY")
 ALGORITHM    = "HS256"
 TOKEN_EXPIRE_MINUTES = 480   # 8 horas
 
