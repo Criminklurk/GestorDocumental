@@ -99,7 +99,7 @@ cp .env.example .env     # cambia POSTGRES_PASSWORD y SECRET_KEY
 docker compose up -d --build
 ```
 
-El manual completo (respaldos, acceso remoto, roles, límites y pruebas) está en [`docs/MANUAL.md`](docs/MANUAL.md). Las decisiones de diseño están en [`DECISIONS.md`](DECISIONS.md).
+Las decisiones de diseño están en [`DECISIONS.md`](DECISIONS.md).
 
 <p align="right"><a href="#español">↑ Arriba</a></p>
 
@@ -188,6 +188,6 @@ cp .env.example .env     # change POSTGRES_PASSWORD and SECRET_KEY
 docker compose up -d --build
 ```
 
-The full manual (backups, remote access, roles, limits and tests) is in [`docs/MANUAL.md`](docs/MANUAL.md). Design decisions are in [`DECISIONS.md`](DECISIONS.md).
+Design decisions are in [`DECISIONS.md`](DECISIONS.md).
 
 <p align="right"><a href="#english">↑ Top</a></p>
